@@ -19,6 +19,11 @@
     color: #ffffff;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  button {
+    touch-action: manipulation;
   }
 }
 

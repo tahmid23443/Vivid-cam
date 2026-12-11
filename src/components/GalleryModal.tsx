@@ -115,6 +115,11 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
           vibrance: 0,
           sharpness: 0,
           vignette: 0,
+          kelvin: 5500,
+          tint: 0,
+          halation: 0,
+          shadowCool: 0,
+          highlightGold: 0,
           smartHdr: false,
         }
       : draftGrade ?? activeItem.grade;
@@ -285,6 +290,11 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
         {activeItem && !showGrid && (
           <div className="hidden md:flex items-center gap-2 text-xs text-white/65 font-mono-nums">
             <span className="text-white/90 font-medium capitalize">{activeItem.grade.styleId.replace('_', ' ')}</span>
+            {activeItem.hdrStacked && (
+              <span className="px-1.5 py-0.5 rounded bg-[#FFD60A]/20 text-[#FFD60A] text-[10px] font-bold">
+                HDR+
+              </span>
+            )}
             <span>·</span>
             <span>{activeItem.lensLabel}</span>
             <span>·</span>

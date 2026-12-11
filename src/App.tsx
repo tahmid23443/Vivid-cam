@@ -29,8 +29,12 @@ import {
   TimerMode,
   VividGradeParams,
 } from './types/camera';
-import { DEFAULT_VIVID_GRADE, PHOTOGRAPHIC_STYLES } from './engine/vividPresets';
-import { WebGLVividRenderer, renderGradeToBlob } from './engine/webglVividRenderer';
+import { DEFAULT_VIVID_GRADE, PHOTOGRAPHIC_STYLES, createPresetGrade } from './engine/vividPresets';
+import {
+  WebGLVividRenderer,
+  mergeFramesHDRPlus,
+  renderGradeToBlob,
+} from './engine/webglVividRenderer';
 import { soundEngine } from './engine/soundEffects';
 import { deleteCapture, getAllCaptures, saveCapture } from './engine/storage';
 import { ViewfinderOverlay } from './components/ViewfinderOverlay';
@@ -38,6 +42,37 @@ import { ZoomDial } from './components/ZoomDial';
 import { PhotographicStylesPad } from './components/PhotographicStylesPad';
 import { ExposureControlBar } from './components/ExposureControlBar';
 import { GalleryModal } from './components/GalleryModal';
+import { usePWAInstall } from './hooks/usePWAInstall';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PWAInstallModal,
+  PWAUpdateBanner,
+} from './components/PWAInstallPrompt';
+
+const SETTINGS_STORAGE_KEY = 'vividcam_offline_prefs_v1';
+
+interface SavedCameraPrefs {
+  aspectRatio?: AspectRatioMode;
+  showGrid?: boolean;
+  showLevel?: boolean;
+  hdrStackEnabled?: boolean;
+  prefer4K?: boolean;
+  mirrorFront?: boolean;
+  muted?: boolean;
+  showHistogram?: boolean;
+  grade?: Partial<VividGradeParams>;
+}
+
+function loadSavedPrefs(): SavedCameraPrefs {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as SavedCameraPrefs) : {};
+  } catch {
+    return {};
+  }
+}
 
 const CAMERA_MODES: CameraMode[] = ['PORTRAIT', 'PHOTO', 'VIVID PRO', 'VIDEO', 'SQUARE'];
 const ZOOM_PRESETS = [0.5, 1, 2, 3, 5];
@@ -148,7 +183,8 @@ export default function App() {
   const [cameraStatus, setCameraStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [usingSampleScene, setUsingSampleScene] = useState(false);
-  const [prefer4K, setPrefer4K] = useState(false);
+  const initialPrefs = useMemo(() => loadSavedPrefs(), []);
+  const [prefer4K, setPrefer4K] = useState<boolean>(initialPrefs.prefer4K ?? false);
   const [capabilities, setCapabilities] = useState<CameraCapabilitiesInfo>({
     hasTorch: false,
     hasHardwareZoom: false,
@@ -160,24 +196,66 @@ export default function App() {
     deviceCount: 0,
   });
 
-  // Camera Modes & Settings
-  const [mode, setMode] = useState<CameraMode>('PHOTO');
-  const [aspectRatio, setAspectRatio] = useState<AspectRatioMode>('4:3');
+  // Camera Modes & Settings (supports PWA home-screen ?mode= shortcuts)
+  const [mode, setMode] = useState<CameraMode>(() => {
+    if (typeof window !== 'undefined') {
+      const param = new URLSearchParams(window.location.search).get('mode') as CameraMode | null;
+      if (param && CAMERA_MODES.includes(param)) return param;
+    }
+    return 'PHOTO';
+  });
+  const pwa = usePWAInstall();
+  const [aspectRatio, setAspectRatio] = useState<AspectRatioMode>(initialPrefs.aspectRatio ?? '4:3');
   const [flashMode, setFlashMode] = useState<FlashMode>('auto');
   const [timerMode, setTimerMode] = useState<TimerMode>(0);
-  const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [showLevel, setShowLevel] = useState<boolean>(true);
+  const [showGrid, setShowGrid] = useState<boolean>(initialPrefs.showGrid ?? true);
+  const [showLevel, setShowLevel] = useState<boolean>(initialPrefs.showLevel ?? true);
   const [levelAngleDeg, setLevelAngleDeg] = useState<number>(0);
-  const [mirrorFront, setMirrorFront] = useState<boolean>(true);
-  const [muted, setMuted] = useState<boolean>(false);
-  const [showHistogram, setShowHistogram] = useState<boolean>(false);
+  const [mirrorFront, setMirrorFront] = useState<boolean>(initialPrefs.mirrorFront ?? true);
+  const [muted, setMuted] = useState<boolean>(() => {
+    const m = initialPrefs.muted ?? false;
+    soundEngine.setMuted(m);
+    return m;
+  });
+  const [showHistogram, setShowHistogram] = useState<boolean>(initialPrefs.showHistogram ?? false);
   const [compareSplit, setCompareSplit] = useState<boolean>(false);
+  const [comparePosition, setComparePosition] = useState<number>(0.5);
+  const [hdrStackEnabled, setHdrStackEnabled] = useState<boolean>(initialPrefs.hdrStackEnabled ?? true);
+  const [focusPeaking, setFocusPeaking] = useState<boolean>(false);
+  const [zebras, setZebras] = useState<boolean>(false);
+  const [isStackingHDR, setIsStackingHDR] = useState<boolean>(false);
 
   // Optical & Vivid Color State
   const [zoom, setZoom] = useState<number>(1);
   const [aperture, setAperture] = useState<number>(2.0);
   const [portraitLighting, setPortraitLighting] = useState<PortraitLightingMode>('natural');
-  const [grade, setGrade] = useState<VividGradeParams>(DEFAULT_VIVID_GRADE);
+  const [grade, setGrade] = useState<VividGradeParams>(() => {
+    const saved = initialPrefs.grade;
+    if (saved && saved.styleId) {
+      return createPresetGrade(saved.styleId, saved);
+    }
+    return DEFAULT_VIVID_GRADE;
+  });
+
+  // Persist camera toggles & Vivid grade locally for seamless offline sessions
+  useEffect(() => {
+    try {
+      const payload: SavedCameraPrefs = {
+        aspectRatio,
+        showGrid,
+        showLevel,
+        hdrStackEnabled,
+        prefer4K,
+        mirrorFront,
+        muted,
+        showHistogram,
+        grade,
+      };
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [aspectRatio, showGrid, showLevel, hdrStackEnabled, prefer4K, mirrorFront, muted, showHistogram, grade]);
 
   // Active Overlay Drawers
   const [activeTray, setActiveTray] = useState<'none' | 'styles' | 'exposure' | 'portrait'>('none');
@@ -236,6 +314,9 @@ export default function App() {
   const effectiveAspect: AspectRatioMode =
     mode === 'SQUARE' ? '1:1' : mode === 'VIDEO' ? '16:9' : aspectRatio;
 
+  const isNightStyle = grade.styleId === 'night_cobalt' || grade.styleId === 'night_vivid';
+  const hdrFrameCount = isNightStyle ? 6 : 4;
+
   const portraitBlurValue = useMemo(() => {
     if (mode !== 'PORTRAIT') return 0;
     return Math.max(0, Math.min(0.88, (16 - aperture) / 16));
@@ -250,6 +331,9 @@ export default function App() {
     aspectRatio: effectiveAspect,
     showHistogram: false,
     compareSplit: false,
+    comparePosition: 0.5,
+    focusPeaking: false,
+    zebras: false,
   });
 
   useEffect(() => {
@@ -262,6 +346,9 @@ export default function App() {
       aspectRatio: effectiveAspect,
       showHistogram: showHistogram || mode === 'VIVID PRO',
       compareSplit,
+      comparePosition,
+      focusPeaking,
+      zebras,
     };
     uniformDirtyRef.current = true;
   }, [
@@ -277,6 +364,9 @@ export default function App() {
     showHistogram,
     mode,
     compareSplit,
+    comparePosition,
+    focusPeaking,
+    zebras,
   ]);
 
   const handleSetZoom = useCallback((nextZoom: number, immediate = false) => {
@@ -317,6 +407,32 @@ export default function App() {
     }
     setLatestThumbUrl(null);
   }, [captures]);
+
+  // Keep screen awake while framing in standalone/camera mode (like native iOS Camera)
+  useEffect(() => {
+    let sentinel: { release: () => Promise<void> } | null = null;
+    const requestWakeLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        };
+        if (nav.wakeLock && document.visibilityState === 'visible') {
+          sentinel = await nav.wakeLock.request('screen');
+        }
+      } catch {
+        // Ignore if battery saver or unsupported
+      }
+    };
+    requestWakeLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      sentinel?.release().catch(() => {});
+    };
+  }, []);
 
   // Device Orientation for Horizon Level
   useEffect(() => {
@@ -538,10 +654,9 @@ export default function App() {
         }
 
         const needUpload = videoFrameDirtyRef.current;
-        const needDraw = needUpload || uniformDirtyRef.current;
+        const needDraw = needUpload || uniformDirtyRef.current || params.zebras;
 
         if (needDraw) {
-          // Cap live preview buffer at 1080px for locked 60fps shader performance (full 4K happens on shutter capture!)
           const dims = computeTargetDimensions(
             video.videoWidth,
             video.videoHeight,
@@ -561,7 +676,10 @@ export default function App() {
             portraitLighting: params.portraitLighting,
             focusPoint: params.focusPoint,
             grade: params.grade,
-            compareSplit: params.compareSplit ? 0.5 : 0.0,
+            compareSplit: params.compareSplit ? params.comparePosition : 0.0,
+            focusPeaking: params.focusPeaking,
+            zebras: params.zebras,
+            timeSec: time * 0.001,
             uploadTexture: needUpload,
           });
 
@@ -574,7 +692,6 @@ export default function App() {
           }
         }
       } else if (usingSampleScene && sampleCanvasRef.current) {
-        // Throttle procedural sample scene redraw to ~30fps while sliders stay 60fps
         const sc = sampleCanvasRef.current;
         const needSampleRedraw = time - lastSampleTime > 32;
         if (needSampleRedraw) {
@@ -585,7 +702,7 @@ export default function App() {
           }
         }
 
-        if (needSampleRedraw || uniformDirtyRef.current) {
+        if (needSampleRedraw || uniformDirtyRef.current || params.zebras) {
           const dims = computeTargetDimensions(sc.width, sc.height, params.aspectRatio, 960);
           renderer.renderSource(sc, sc.width, sc.height, dims.width, dims.height, {
             digitalZoom: Math.max(1, activeZoom),
@@ -595,7 +712,10 @@ export default function App() {
             portraitLighting: params.portraitLighting,
             focusPoint: params.focusPoint,
             grade: params.grade,
-            compareSplit: params.compareSplit ? 0.5 : 0.0,
+            compareSplit: params.compareSplit ? params.comparePosition : 0.0,
+            focusPeaking: params.focusPeaking,
+            zebras: params.zebras,
+            timeSec: time * 0.001,
             uploadTexture: needSampleRedraw,
           });
           uniformDirtyRef.current = false;
@@ -627,8 +747,8 @@ export default function App() {
   const capturePhotoNow = useCallback(async (isBurstShot = false) => {
     const video = videoRef.current;
     const sampleCanvas = sampleCanvasRef.current;
-    const isLive = !usingSampleScene && cameraStatus === 'live' && video && video.readyState >= 2;
-    const source = isLive ? video : usingSampleScene && sampleCanvas ? sampleCanvas : null;
+    const isLive = Boolean(!usingSampleScene && cameraStatus === 'live' && video && video.readyState >= 2);
+    const source = isLive && video ? video : usingSampleScene && sampleCanvas ? sampleCanvas : null;
 
     if (!source) return;
 
@@ -651,13 +771,52 @@ export default function App() {
       setTimeout(() => setShutterFlash(false), 90);
     }
 
-    // Freeze exact instant frame via ImageBitmap so camera shake doesn't blur during encoding
+    // Freeze exact instant frame OR capture 4-frame Computational HDR+ burst stack
     let frozenSource: ImageBitmap | HTMLCanvasElement | HTMLVideoElement = source;
-    let shouldCloseBitmap = false;
-    if (isLive && typeof createImageBitmap === 'function') {
+    let bitmapsToClose: ImageBitmap[] = [];
+    const useHdrStack = Boolean(
+      isLive && hdrStackEnabled && !isBurstShot && typeof createImageBitmap === 'function'
+    );
+
+    if (useHdrStack && video) {
+      setIsStackingHDR(true);
+      const vfcVideo = video as HTMLVideoElement & {
+        requestVideoFrameCallback?: (cb: () => void) => number;
+      };
+      const waitNextFrame = () =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          };
+          const fallback = setTimeout(done, 48);
+          if (typeof vfcVideo.requestVideoFrameCallback === 'function') {
+            vfcVideo.requestVideoFrameCallback(() => {
+              clearTimeout(fallback);
+              done();
+            });
+          }
+        });
+
       try {
-        frozenSource = await createImageBitmap(video);
-        shouldCloseBitmap = true;
+        for (let i = 0; i < hdrFrameCount; i++) {
+          bitmapsToClose.push(await createImageBitmap(video));
+          if (i < hdrFrameCount - 1) await waitNextFrame();
+        }
+        frozenSource = mergeFramesHDRPlus(bitmapsToClose);
+      } catch {
+        frozenSource = source;
+      } finally {
+        setIsStackingHDR(false);
+      }
+    } else if (isLive && video && typeof createImageBitmap === 'function') {
+      try {
+        const bmp = await createImageBitmap(video);
+        bitmapsToClose.push(bmp);
+        frozenSource = bmp;
       } catch {
         frozenSource = source;
       }
@@ -681,6 +840,11 @@ export default function App() {
       vibrance: 0,
       sharpness: 0,
       vignette: 0,
+      kelvin: 5500,
+      tint: 0,
+      halation: 0,
+      shadowCool: 0,
+      highlightGold: 0,
       smartHdr: false,
     };
 
@@ -702,7 +866,7 @@ export default function App() {
             grade: neutralGrade,
           },
           'image/jpeg',
-          0.94
+          0.95
         ),
         renderGradeToBlob(
           frozenSource,
@@ -720,7 +884,7 @@ export default function App() {
             grade,
           },
           'image/jpeg',
-          0.95
+          0.97
         ),
       ]);
 
@@ -736,6 +900,7 @@ export default function App() {
         aperture: mode === 'PORTRAIT' ? aperture : null,
         portraitLighting: mode === 'PORTRAIT' ? portraitLighting : undefined,
         mode,
+        hdrStacked: useHdrStack,
         grade: { ...grade },
         originalBlob,
         renderedBlob,
@@ -746,9 +911,7 @@ export default function App() {
     } catch (err) {
       console.error('Capture failed:', err);
     } finally {
-      if (shouldCloseBitmap && frozenSource instanceof ImageBitmap) {
-        frozenSource.close();
-      }
+      bitmapsToClose.forEach((b) => b.close());
     }
   }, [
     usingSampleScene,
@@ -765,6 +928,8 @@ export default function App() {
     grade,
     mode,
     aperture,
+    hdrStackEnabled,
+    hdrFrameCount,
     refreshCaptures,
   ]);
 
@@ -1160,7 +1325,7 @@ export default function App() {
       {/* PRIMARY CAMERA WORKSPACE */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {/* TOP iOS CAMERA CONTROL BAR */}
-        <header className="h-14 px-3 sm:px-5 flex items-center justify-between bg-black border-b border-white/5 shrink-0 z-30">
+        <header className="min-h-14 pt-[env(safe-area-inset-top)] px-3 sm:px-5 flex items-center justify-between bg-black border-b border-white/5 shrink-0 z-30">
           <div className="flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
@@ -1182,16 +1347,16 @@ export default function App() {
               type="button"
               onClick={() => {
                 soundEngine.playTick();
-                setGrade((g) => ({ ...g, smartHdr: !g.smartHdr }));
+                setHdrStackEnabled((v) => !v);
               }}
               className={`h-9 px-2.5 rounded-full text-[11px] font-semibold tracking-tight transition-colors ${
-                grade.smartHdr
-                  ? 'bg-[#FFD60A]/15 text-[#FFD60A]'
+                hdrStackEnabled
+                  ? 'bg-[#FFD60A]/20 text-[#FFD60A]'
                   : 'text-white/45 hover:bg-white/10'
               }`}
-              title="Toggle Smart HDR Highlight Recovery"
+              title="Computational Multi-Frame HDR+ Stack (4× Daylight / 6× Night Pro)"
             >
-              HDR
+              HDR+ {hdrFrameCount}×
             </button>
 
             <button
@@ -1313,6 +1478,8 @@ export default function App() {
             >
               {effectiveAspect}
             </button>
+
+            <PWAInstallButton isInstalled={pwa.isInstalled} onClick={pwa.openPopup} />
           </div>
         </header>
 
@@ -1361,7 +1528,11 @@ export default function App() {
                   aperture={aperture}
                   portraitLighting={portraitLighting}
                   compareSplit={compareSplit}
+                  comparePosition={comparePosition}
+                  onChangeComparePosition={setComparePosition}
                   burstCount={burstCount}
+                  isStackingHDR={isStackingHDR}
+                  hdrStackFrames={hdrFrameCount}
                 />
               )}
 
@@ -1514,7 +1685,7 @@ export default function App() {
         </main>
 
         {/* BOTTOM iOS CAMERA DECK */}
-        <footer className="bg-black border-t border-white/5 pt-2 pb-4 sm:pb-5 px-4 shrink-0 z-30">
+        <footer className="bg-black border-t border-white/5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 px-4 shrink-0 z-30">
           <div className="max-w-md mx-auto flex items-center justify-center gap-2.5 mb-2">
             {mode === 'PORTRAIT' && (
               <button
@@ -1553,6 +1724,28 @@ export default function App() {
             >
               <Compass className="w-3.5 h-3.5" />
               <span>Level</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFocusPeaking((v) => !v)}
+              className={`h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 ${
+                focusPeaking ? 'bg-cyan-400/20 text-cyan-300' : 'text-white/55 hover:text-white/85'
+              }`}
+              title="Toggle Focus Peaking edge assist"
+            >
+              <span>Peaking</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZebras((v) => !v)}
+              className={`h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 ${
+                zebras ? 'bg-red-500/25 text-red-300' : 'text-white/55 hover:text-white/85'
+              }`}
+              title="Toggle Highlight Clipping Zebras"
+            >
+              <span>Zebras</span>
             </button>
 
             <button
@@ -1829,6 +2022,22 @@ export default function App() {
           onImportExternalPhoto={handleImportExternalPhoto}
         />
       )}
+
+      {/* FIRST-VISIT & IN-APP PWA INSTALL POPUP */}
+      <PWAInstallModal
+        isOpen={pwa.showPopup}
+        isInstalled={pwa.isInstalled}
+        isInstallable={pwa.isInstallable}
+        isIOS={pwa.isIOS}
+        offlineReady={pwa.offlineReady}
+        storagePersisted={pwa.storagePersisted}
+        onInstall={pwa.install}
+        onDismiss={pwa.dismissPopup}
+      />
+
+      {/* NON-INTRUSIVE OFFLINE INDICATOR & SEAMLESS APP UPDATE */}
+      <OfflineIndicator isOnline={pwa.isOnline} />
+      <PWAUpdateBanner needRefresh={pwa.needRefresh} onUpdate={pwa.updateApp} />
     </div>
   );
 }

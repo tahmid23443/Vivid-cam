@@ -241,7 +241,7 @@ export const PhotographicStylesPad: React.FC<PhotographicStylesPadProps> = ({
 
       {/* Expandable Tone Lab Fine-Tuning */}
       {showFineTune && (
-        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div>
             <div className="flex justify-between text-[11px] mb-1">
               <span className="text-white/70">Brilliance</span>
@@ -286,7 +286,7 @@ export const PhotographicStylesPad: React.FC<PhotographicStylesPadProps> = ({
           </div>
           <div>
             <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-white/70">Sharpness</span>
+              <span className="text-white/70">Deep Fusion</span>
               <span className="font-mono-nums">{grade.sharpness}</span>
             </div>
             <input
@@ -295,6 +295,63 @@ export const PhotographicStylesPad: React.FC<PhotographicStylesPadProps> = ({
               max={100}
               value={grade.sharpness}
               onChange={(e) => onChange({ ...grade, sharpness: Number(e.target.value) })}
+              className="ios-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] mb-1">
+              <span className="text-white/70">WB Kelvin</span>
+              <span className="font-mono-nums">{grade.kelvin}K</span>
+            </div>
+            <input
+              type="range"
+              min={2800}
+              max={8200}
+              step={50}
+              value={grade.kelvin}
+              onChange={(e) => onChange({ ...grade, kelvin: Number(e.target.value) })}
+              className="ios-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] mb-1">
+              <span className="text-white/70">Pro-Mist Glow</span>
+              <span className="font-mono-nums">{grade.halation}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={grade.halation}
+              onChange={(e) => onChange({ ...grade, halation: Number(e.target.value) })}
+              className="ios-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] mb-1">
+              <span className="text-sky-300/85">Cobalt Shadows</span>
+              <span className="font-mono-nums">{grade.shadowCool ?? 0}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={grade.shadowCool ?? 0}
+              onChange={(e) => onChange({ ...grade, shadowCool: Number(e.target.value) })}
+              className="ios-slider w-full"
+            />
+          </div>
+          <div>
+            <div className="flex justify-between text-[11px] mb-1">
+              <span className="text-amber-300/90">Golden Rim</span>
+              <span className="font-mono-nums">{grade.highlightGold ?? 0}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={grade.highlightGold ?? 0}
+              onChange={(e) => onChange({ ...grade, highlightGold: Number(e.target.value) })}
               className="ios-slider w-full"
             />
           </div>

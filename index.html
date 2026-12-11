@@ -4,15 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>VividCam — iPhone Vivid Camera Studio</title>
-    <meta name="description" content="Pro camera web app featuring real-time WebGL2 iPhone Vivid color science, Smart HDR tone mapping, Photographic Styles XY pad, Portrait bokeh, and Vivid video recording." />
+    <meta name="description" content="Pro camera PWA featuring real-time WebGL2 iPhone Vivid color science, Smart HDR tone mapping, Photographic Styles XY pad, Portrait bokeh, and offline Photos studio." />
     <meta property="og:title" content="VividCam — iPhone Vivid Camera Studio" />
     <meta property="og:description" content="Real-time WebGL2 iPhone Vivid camera experience with Smart HDR, Portrait bokeh, and non-destructive Vivid photo editing." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="VividCam" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      window.__vividInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__vividInstallPrompt = e;
+      });
+    </script>
   </head>
   <body class="bg-black text-white antialiased selection:bg-amber-400/30 overflow-hidden">
     <div id="root"></div>

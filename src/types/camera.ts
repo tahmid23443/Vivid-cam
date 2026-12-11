@@ -14,9 +14,13 @@ export type PortraitLightingMode =
   | 'stage_mono';
 
 export type StyleId =
+  | 'vivid_ultra'
   | 'vivid'
+  | 'night_cobalt'
   | 'vivid_warm'
   | 'vivid_cool'
+  | 'night_vivid'
+  | 'cinema_vivid'
   | 'rich_contrast'
   | 'natural'
   | 'warm'
@@ -38,6 +42,11 @@ export interface VividGradeParams {
   vibrance: number; // -50 to +50
   sharpness: number; // 0 to 100
   vignette: number; // 0 to 100
+  kelvin: number; // 2800 to 8200 (5500 neutral daylight)
+  tint: number; // -50 to +50 (green <-> magenta)
+  halation: number; // 0 to 100 (subtle cinema specular bloom)
+  shadowCool: number; // 0 to 100 (13 Pro night cobalt-blue shadow toning)
+  highlightGold: number; // 0 to 100 (warm amber-gold rim/highlight boost)
   smartHdr: boolean;
 }
 
@@ -67,9 +76,10 @@ export interface MediaCaptureItem {
   aspectRatio: AspectRatioMode;
   lensLabel: string;
   zoom: number;
-  aperture: number | null; // f-stop when portrait mode
+  aperture: number | null;
   portraitLighting?: PortraitLightingMode;
   mode: CameraMode;
+  hdrStacked?: boolean;
   grade: VividGradeParams;
   originalBlob: Blob;
   renderedBlob: Blob;
