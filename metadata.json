@@ -1,0 +1,6 @@
+{
+  "name": "VividCam",
+  "description": "Pro camera web app featuring real-time WebGL2 iPhone Vivid color science, Smart HDR tone mapping, Photographic Styles XY pad, Portrait bokeh, and Vivid video recording.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
